@@ -1,0 +1,10 @@
+{
+  "name": "com.etmr.appsdk",
+  "version": "0.1.0",
+  "displayName": "ETMR App SDK",
+  "description": "SDK для создания scene-приложений ETMR в Unity (LuaBehaviour, прокси движковых систем, симулятор).",
+  "unity": "2021.3",
+  "author": {
+    "name": "ETMR"
+  }
+}

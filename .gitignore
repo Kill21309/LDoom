@@ -1,0 +1,30 @@
+# Unity
+Library/
+Temp/
+Logs/
+UserSettings/
+*.csproj
+*.sln
+obj/
+
+# Локальные конфиги редакторов и ИИ-агентов
+.vscode/
+.claude/
+.opencode/
+
+# Выходы упаковки (генерируются LauncherBuilder.Pack)
+EtmrApps/build/*
+!EtmrApps/build/.gitkeep
+EtmrApps/dist/*
+!EtmrApps/dist/.gitkeep
+
+# Результат запекания из WAD — пересоздаётся билдерами, не хранится в git
+Assets/Doom/Generated/
+
+# WAD-ы: включены freedoom1.wad, freedoom2.wad (графика DM-арены) и freedm.wad
+# (свободные, см. их COPYING.txt)
+DoomWads/*.wad
+DoomWads/*.zip
+!DoomWads/freedoom-0.13.0/freedoom1.wad
+!DoomWads/freedoom-0.13.0/freedoom2.wad
+!DoomWads/freedm-0.13.0/freedm.wad

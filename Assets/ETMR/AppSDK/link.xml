@@ -1,0 +1,18 @@
+<linker>
+  <!-- Сохранить SDK-типы для AssetBundle'ов.
+       IL2CPP выбрасывает их, т.к. основной код не ссылается напрямую. -->
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="ETMR.AppSDK.LuaBehaviour" preserve="all"/>
+    <type fullname="ETMR.AppSDK.LuaUIButton" preserve="all"/>
+    <type fullname="ETMR.AppSDK.HandStateProxy" preserve="all"/>
+    <type fullname="ETMR.AppSDK.HandStateEvent" preserve="all"/>
+    <type fullname="ETMR.AppSDK.LuaBehaviourRegistry" preserve="all"/>
+    <type fullname="ETMR.AppSDK.Injection" preserve="all"/>
+    <type fullname="ETMR.AppSDK.EtmrHost" preserve="all"/>
+    <type fullname="ETMR.AppSDK.IEtmrHost" preserve="all"/>
+    <type fullname="ETMR.AppSDK.EtmrHandState" preserve="all"/>
+    <type fullname="ETMR.AppSDK.IHandStateProvider" preserve="all"/>
+    <type fullname="ETMR.AppSDK.IHandStateBinding" preserve="all"/>
+    <type fullname="ETMR.AppSDK.HandGesture" preserve="all"/>
+  </assembly>
+</linker>

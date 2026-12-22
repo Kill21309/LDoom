@@ -1,0 +1,1 @@
+[tool_timeout] Tool 'script-update-or-create' did not finish within 300000 ms (the server's tool timeout). It was not re-sent; the engine may still be running it, or its main thread may be blocked (a modal dialog, an endless loop, a long import). Raise the limit with --tool-timeout=<ms> or MCP_PLUGIN_TOOL_TIMEOUT.

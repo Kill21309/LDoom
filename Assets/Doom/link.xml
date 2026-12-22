@@ -1,0 +1,20 @@
+<linker>
+  <!-- Сохранить типы игры, которые живут в Assembly-CSharp.
+       IL2CPP вырезает всё, на что основной код не ссылается напрямую, а этот
+       проект ссылается на HUD/меню/эффекты только из префабов и Lua. Именно
+       из-за отсутствия этих строк на устройстве не работал ввод (Lua не
+       получал menu) и белыми квадратами рисовались лицо, патроны и лицо
+       статус-бара (Lua не получал hud и не назначал текстуры).
+       Сборка SDK (Assets/ETMR/AppSDK/link.xml) сохраняет только ETMR.AppSDK;
+       Unity складывает все link.xml проекта, поэтому одного файла здесь
+       достаточно. Нынешний пакет (лобби + scene) эти классы не использует, но
+       файл остаётся: оконная сборка без него снова сломается. -->
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="DoomEtmr.Runtime.DoomHud" preserve="all"/>
+    <type fullname="DoomEtmr.Runtime.DoomMenu" preserve="all"/>
+    <type fullname="DoomEtmr.Runtime.DoomEffects" preserve="all"/>
+    <type fullname="DoomEtmr.Runtime.DoomMusicPlayer" preserve="all"/>
+    <type fullname="DoomEtmr.Runtime.DoomPk3" preserve="all"/>
+    <type fullname="DoomEtmr.Runtime.DoomWadIndex" preserve="all"/>
+  </assembly>
+</linker>
