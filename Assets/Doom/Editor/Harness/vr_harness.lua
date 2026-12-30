@@ -2438,6 +2438,11 @@ elseif scenario == "dm" then
     note("dm row=" .. VR.menu:Selected() .. " label='" .. tostring(VR.menu:Label(VR.menu:Selected())) .. "'")
     A()                                        -- MULTIPLAYER page
     note("dm page: count=" .. VR.menu:Count() .. " mode label0='" .. tostring(VR.menu:Label(0)) .. "'")
+    A()                                        -- cycle the nickname on row 0
+    step(1)
+    note("dm nick: label0='" .. tostring(VR.menu:Label(0)) .. "' nick='" ..
+         tostring(mpstub.nick) .. "' setNick=" .. tostring(SET.nick))
+    tap("Vertical", -1)                        -- HOST GAME row
     A()                                        -- HOST GAME
     step(3)
     note("dm wait: count=" .. VR.menu:Count() .. " label0='" .. tostring(VR.menu:Label(0)) ..
@@ -2549,6 +2554,16 @@ elseif scenario == "hands" then
          " label='" .. tostring(VR.menu:Label(VR.menu:Selected())) .. "'")
     A()
     note("aim restored -> " .. tostring(SET.aim))
+    tap("Vertical", -1)                        -- gestures row (10th setting)
+    note("gestures row selected=" .. VR.menu:Selected() ..
+         " label='" .. tostring(VR.menu:Label(VR.menu:Selected())) .. "'")
+    A()
+    note("gestures toggled -> " .. tostring(SET.gestures) ..
+         " label='" .. tostring(VR.menu:Label(VR.menu:Selected())) .. "'")
+    A()
+    note("gestures toggled -> " .. tostring(SET.gestures))
+    A()
+    note("gestures restored -> " .. tostring(SET.gestures))
     B()                                        -- options -> main
     step(1)
     local at = VR.menu:Selected()
@@ -2798,6 +2813,48 @@ elseif scenario == "hands" then
         step(2)
         note("after ok menu: menu=" .. tostring(VR.menu:IsOpen()) ..
              " paused=" .. tostring(upvalue(env.update, "paused")))
+
+        -- Menu gestures: left palm/fist scroll the pause list, Like goes back.
+        press(6)
+        step(1)
+        local gsel0 = VR.menu:Selected()
+        local gl = hands.left
+        gl.tracked, gl.gesture = true, "Five"
+        gl.x, gl.y, gl.z = hands.head.x - 0.2, hands.head.y - 0.1, hands.head.z + 0.4
+        step(6)
+        local gsel1 = VR.menu:Selected()
+        gl.gesture = "Fist"
+        step(16)
+        local gsel2 = VR.menu:Selected()
+        gl.gesture, gl.tracked = "Like", true
+        step(8)
+        gl.gesture, gl.tracked = "Point", false
+        step(2)
+        note(string.format("menu gestures: sel %s -> palm %s -> fist %s open=%s (expect moved, moved, false)",
+            tostring(gsel0), tostring(gsel1), tostring(gsel2), tostring(VR.menu:IsOpen())))
+
+        -- Aim-only mode: the right hand still aims, but its fist/pinched pose
+        -- no longer fires and the left palm no longer walks (Joy-Con play).
+        SET.gestures = "aim"
+        resetHands()
+        local ha = hands.right
+        ha.tracked, ha.gesture = true, "Fist"
+        ha.x, ha.y, ha.z = hands.head.x + 0.2, hands.head.y - 0.1, hands.head.z + 0.4
+        local hb = hands.left
+        hb.tracked, hb.gesture = true, "Five"
+        hb.x, hb.y, hb.z = hands.head.x - 0.2, hands.head.y - 0.1, hands.head.z + 0.4
+        step(1)
+        note(string.format("aim only: handAim=%s fire=%s walk=%.1f use=%s (expect true, false, 0.0, false)",
+            tostring(VR.handAim()), tostring(VR.hs.fire), VR.hs.walk, tostring(VR.hs.use)))
+        -- Gestures off: the hands are not read at all, so hand aim turns off too.
+        SET.gestures = "off"
+        step(1)
+        note(string.format("gestures off: handAim=%s rightTracked=%s (expect false, false)",
+            tostring(VR.handAim()), tostring(VR.hs.right.tracked)))
+        SET.gestures = "all"
+        step(1)
+        note("gestures restored for the next run: " .. tostring(SET.gestures) ..
+             " handAim=" .. tostring(VR.handAim()))
 
         -- Head aim ignores the tracked hand: the gun goes back to the HUD and
         -- the shot follows the camera again.

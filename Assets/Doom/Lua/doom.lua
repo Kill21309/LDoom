@@ -510,9 +510,17 @@ local SET = {
     -- What the shots follow in VR: "hand" aims from the tracked right hand
     -- (the default with hand tracking), "head" from where the head looks.
     aim = "hand",
+    -- Split aiming from gestures: "all" plays as before; "aim" keeps the
+    -- hand as the pointer but no gesture fires, walks, uses or switches in
+    -- play (the Joy-Con mode: aim with the hand, shoot with the buttons);
+    -- "off" ignores the hands everywhere, even for aiming.
+    gestures = "all",
+    -- Index into VR.NICKS: the deathmatch name, cycled from the MULTIPLAYER
+    -- page. Stored as a number so the file needs no escaping.
+    nick = 1,
     speeds = { 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0 },
     file = "doom_settings.txt",
-    version = 5,
+    version = 6,
 }
 
 -- Every word the interface says, in both languages. The uppercase forms are
@@ -568,10 +576,13 @@ local TEXT = {
         qualityHigh = "ВЫСОКАЯ",
         midiEngine = "ЗВУК MIDI: %s", midiFm = "FM", midiSoft = "SOFT",
         aim = "ПРИЦЕЛ: %s", aimHand = "РУКА", aimHead = "ГОЛОВА",
+        gestures = "ЖЕСТЫ: %s", gestAll = "ВСЕ", gestAim = "ТОЛЬКО ПРИЦЕЛ", gestOff = "ВЫКЛ",
         dmTitle = "СМЕРТЕЛЬНЫЙ МАТЧ", dmHost = "СОЗДАТЬ ИГРУ", dmJoin = "ВОЙТИ В ИГРУ",
         dmStart = "СТАРТ", dmWait = "ИГРОКОВ:", dmWaiting = "ЖДАТЬ ХОСТА...",
         dmNoRooms = "КОМНАТ НЕТ", dmErr = "МУЛЬТИПЛЕЕР НЕДОСТУПЕН",
         dmFrag = "ФРАГ!", dmDeath = "ВАС УБИЛИ", dmJoined = "ИГРОК ВОШЁЛ",
+        dmScore = "ФРАГИ %d:%d",
+        nick = "НИК: %s",
         langName = "РУССКИЙ",
         back = "НАЗАД",
         warnTitle = "УПРАВЛЕНИЕ",
@@ -582,6 +593,9 @@ local TEXT = {
             "ДВА КУЛАКА - СМЕНА ОРУЖИЯ;",
             "OK ДЕРЖАТЬ - СМЕНА ОРУЖИЯ;",
             "OK - ДЕЙСТВИЕ.",
+            "В МЕНЮ: ЛАДОНЬ/КУЛАК -",
+            "СТРОКИ, OK - ВЫБОР,",
+            "ЛАЙК - НАЗАД.",
         },
         ok = "ПОНЯТНО",
     },
@@ -634,10 +648,13 @@ local TEXT = {
         qualityHigh = "HIGH",
         midiEngine = "MIDI: %s", midiFm = "FM", midiSoft = "SOFT",
         aim = "AIM: %s", aimHand = "HAND", aimHead = "HEAD",
+        gestures = "GESTURES: %s", gestAll = "ALL", gestAim = "AIM ONLY", gestOff = "OFF",
         dmTitle = "DEATHMATCH", dmHost = "HOST GAME", dmJoin = "JOIN GAME",
         dmStart = "START", dmWait = "PLAYERS:", dmWaiting = "WAITING FOR HOST...",
         dmNoRooms = "NO ROOMS", dmErr = "MULTIPLAYER UNAVAILABLE",
         dmFrag = "FRAG!", dmDeath = "FRAGGED", dmJoined = "PLAYER JOINED",
+        dmScore = "FRAGS %d:%d",
+        nick = "NAME: %s",
         langName = "ENGLISH",
         back = "BACK",
         warnTitle = "CONTROLS",
@@ -648,6 +665,8 @@ local TEXT = {
             "TWO FISTS - NEXT WEAPON;",
             "HOLD OK - NEXT WEAPON;",
             "OK - USE.",
+            "IN MENUS: PALM/FIST MOVE,",
+            "OK CONFIRMS, LIKE - BACK.",
         },
         ok = "OK",
     },
@@ -680,6 +699,12 @@ function SET.load()
                 end
             elseif key == "midi" then SET.midi = value == "soft" and "soft" or "fm"
             elseif key == "aim" then SET.aim = value == "head" and "head" or "hand"
+            elseif key == "gestures" then
+                if value == "aim" or value == "off" then SET.gestures = value
+                else SET.gestures = "all" end
+            elseif key == "nick" then
+                local n = tonumber(value)
+                if n ~= nil and n >= 1 then SET.nick = math.floor(n) end
             elseif key == "mods" then
                 SET.mods = {}
                 for name in value:gmatch("[^|]+") do
@@ -702,6 +727,9 @@ function SET.load()
     SET.move = math.max(0.5, math.min(2.0, SET.move))
     if SET.midi ~= "soft" then SET.midi = "fm" end
     if SET.aim ~= "head" then SET.aim = "hand" end
+    if SET.gestures ~= "aim" and SET.gestures ~= "off" then SET.gestures = "all" end
+    if SET.nick == nil or SET.nick < 1 then SET.nick = 1 end
+    if VR.NICKS ~= nil and SET.nick > #VR.NICKS then SET.nick = 1 end
 end
 
 function SET.save()
@@ -709,11 +737,11 @@ function SET.save()
         local path = CS.System.IO.Path.Combine(
             CS.UnityEngine.Application.persistentDataPath, SET.file)
         CS.System.IO.File.WriteAllText(path, string.format(
-            "version=%d\nmusic=%d\nsound=%d\nmusicVolume=%.2f\nturn=%.2f\nmove=%.2f\nlang=%s\ngfx=%s\nmidi=%s\naim=%s\nmods=%s\n",
+            "version=%d\nmusic=%d\nsound=%d\nmusicVolume=%.2f\nturn=%.2f\nmove=%.2f\nlang=%s\ngfx=%s\nmidi=%s\naim=%s\ngestures=%s\nnick=%d\nmods=%s\n",
             SET.version,
             SET.music and 1 or 0, SET.sound and 1 or 0,
             SET.musicVolume, SET.turn, SET.move, SET.lang, SET.gfx, SET.midi,
-            SET.aim, table.concat(SET.mods or {}, "|")))
+            SET.aim, SET.gestures, SET.nick or 1, table.concat(SET.mods or {}, "|")))
     end)
 end
 
@@ -733,6 +761,7 @@ function SET.labels()
         string.format(t.quality, quality or t.qualityAuto),
         string.format(t.midiEngine, SET.midi == "soft" and t.midiSoft or t.midiFm),
         string.format(t.aim, SET.aim == "head" and t.aimHead or t.aimHand),
+        string.format(t.gestures, ({ all = t.gestAll, aim = t.gestAim, off = t.gestOff })[SET.gestures] or t.gestAll),
         t.back,
     }
 end
@@ -776,14 +805,25 @@ function SET.step(row, dir)
         -- Hand aiming is the VR default; the head option is for a player
         -- without hand tracking or who prefers the classic look direction.
         SET.aim = SET.aim == "head" and "hand" or "head"
+    elseif row == 9 then
+        -- Split aiming from gestures: the right hand can stay the pointer
+        -- while the pad does everything else (Joy-Con play: aim with the
+        -- hand, shoot with the buttons), or the hands can be ignored
+        -- entirely - not even hand aim.
+        local order = { "all", "aim", "off" }
+        local at = 1
+        for i = 1, #order do if order[i] == SET.gestures then at = i end end
+        at = at + (dir < 0 and -1 or 1)
+        if at > #order then at = 1 elseif at < 1 then at = #order end
+        SET.gestures = order[at]
     else return false end
     SET.apply()
     SET.save()
     return true
 end
 
--- The options page has nine settings and BACK under them.
-SET.rows = 9
+-- The options page has ten settings and BACK under them.
+SET.rows = 10
 
 function SET.apply()
     SND.enabled = SND.audio and SET.sound
@@ -1418,6 +1458,8 @@ function MON.setup()
                         awake = false, dying = false, dead = false,
                         cooldown = 0, losTic = -100, los = false, fallTic = -100,
                         reaction = 0,
+                        -- Even/odd tic offset for the sleeping sight scan.
+                        off = #MON.list % 2,
                     }
                 end
             end
@@ -1740,12 +1782,53 @@ function MON.fireball(mon)
     }
 end
 
+-- Nearest blocking hit along a ray, from ONE preallocated RaycastHit buffer.
+-- RaycastAll paid for a fresh hit list on every sight check, every walking
+-- monster's blocked/floor tests and every aim-assist candidate - dozens of
+-- allocations a tic while the player (or the monsters) moved, which showed
+-- up as GC hitches while walking with the hands and vanished on the pause
+-- menu, where no tics run at all. RaycastNonAlloc into a reused buffer
+-- allocates nothing. Modes: 1 = bodies never block (sight), 2 = ignore own
+-- capsule + player (walking into walls), 3 = ignore player + a monster's own
+-- game object (floor under a point, aim line to that monster).
+function MON.nearestHit(origin, dir, dist, mode, mon)
+    local buf = MON._rayBuf
+    if buf == nil then
+        buf = CS.System.Array.CreateInstance(typeof(CS.UnityEngine.RaycastHit), 32)
+        MON._rayBuf = buf
+    end
+    local n = Physics.RaycastNonAlloc(origin, dir, buf, dist)
+    local best, bestD = nil, nil
+    for i = 0, n - 1 do
+        local h = buf[i]
+        local c = h.collider
+        local ignore = false
+        if mode == 1 then
+            ignore = (c == controller) or MON.isBodyCapsule(c)
+        elseif mode == 2 then
+            ignore = (c == controller) or (mon ~= nil and c == mon.collider)
+        else
+            ignore = (c == controller) or (mon ~= nil and c.gameObject == mon.go)
+        end
+        if not ignore and (bestD == nil or h.distance < bestD) then
+            best, bestD = h, h.distance
+        end
+    end
+    return best
+end
+
+-- Bodies never block sight, as the original's P_CheckSight tests map lines
+-- only. Returns true when the far end is reached without a level hit.
+function MON.clearPath(from, dir, dist)
+    return MON.nearestHit(from, dir, dist, 1, nil) == nil
+end
+
 -- Line of sight, cached for a few tics: bodies do not block it - in the
 -- original P_CheckSight tests
 -- map lines only, so a monster standing between two others did not make the
 -- one behind it blind. Something MOVING (either end, 0.3 m) also busts the
 -- cache, which a through-the-doorway player used to outrun by 3 tics.
-function MON.sees(mon)
+function MON.sees(mon, maxDist)
     local mp, pp = mon.tf.position, playerTf.position
     local moved = mon.losPX == nil
         or (mp.x - mon.losMX) * (mp.x - mon.losMX) + (mp.z - mon.losMZ) * (mp.z - mon.losMZ) > 0.09
@@ -1757,26 +1840,34 @@ function MON.sees(mon)
     local delta = target - eye
     local dist = delta.magnitude
     local seen = false
-    if dist > 0.2 and dist < mon.stats.sight then
+    if dist > 0.2 and dist < (maxDist or mon.stats.sight) then
         -- Full length to the chest: the old dist-0.9 shortcut (to step over
         -- the player's capsule) never reached a wall standing in the last
         -- metre before the player, so a monster on the other side of a
         -- close wall "saw" and shot through it. The player's own capsule is
-        -- filtered out below, so the full ray is safe now.
-        local hits = Physics.RaycastAll(eye, delta / dist, dist)
-        seen = true
-        for i = 0, hits.Length - 1 do
-            local c = hits[i].collider
-            if c ~= controller and not MON.isBodyCapsule(c) then
-                seen = false
-                break
-            end
+        -- stepped over in MON.clearPath, so the full ray is safe now.
+        seen = MON.clearPath(eye, delta / dist, dist)
+        if not seen then
+            -- Over a low rail, a crate or a step the chest line crosses the
+            -- mesh while the head line is open. The original reads eye-to-eye
+            -- heights through the sector openings, so sight gets the same
+            -- benefit: try the head before giving up.
+            local head = pp + Vector3(0.0, 1.6 - ccHalfHeight, 0.0)
+            local hd = head - eye
+            local hlen = hd.magnitude
+            if hlen > 0.2 then seen = MON.clearPath(eye, hd / hlen, hlen) end
         end
     end
     mon.losTic, mon.los = leveltime, seen
     mon.losMX, mon.losMZ, mon.losPX, mon.losPZ = mp.x, mp.z, pp.x, pp.z
     return seen
 end
+
+-- How far a SLEEPING monster scans for the player. The original's
+-- P_LookForPlayers has no distance cap at all (the map is the limit); 20 m
+-- here meant half of E1M1's big rooms slept until you were nearly in them,
+-- which read as "the AI is blind".
+MON.WAKE_SIGHT = 60.0
 
 -- Ray against the monsters' vertical cylinders, nearest first. Used by the
 -- player's shots and missiles; a dying monster no longer takes hits.
@@ -1834,15 +1925,8 @@ function MON.aimAssist(from, dir)
                 if uh > 0.0001 then
                     local dot = (u.x * dx + u.z * dz) / uh
                     if dot >= MON.AIM_CONE and math.abs(u.y - dir.y) <= MON.AIM_SLOPE then
-                        local clear = Physics.RaycastAll(from, u, math.max(0.2, d - mon.radius - 0.05))
-                        local blocked = false
-                        for i = 0, clear.Length - 1 do
-                            local hit = clear[i]
-                            if hit.collider ~= controller and hit.collider.gameObject ~= mon.go then
-                                blocked = true
-                                break
-                            end
-                        end
+                        local blocked = MON.nearestHit(from, u,
+                            math.max(0.2, d - mon.radius - 0.05), 3, mon) ~= nil
                         if not blocked and (bestDot == nil or dot > bestDot) then
                             best, bestDot = mon, dot
                         end
@@ -1886,15 +1970,8 @@ function MON.blocked(mon, dx, dz)
     -- 0.94 m for the demon) was already deep inside it: monsters ended up
     -- standing in walls. Look a full radius ahead instead, and ignore hits
     -- on the body's own capsule and the player's.
-    local hits = Physics.RaycastAll(base, Vector3(dx, 0.0, dz) / dist,
-                                    dist + mon.radius + 0.02)
-    for i = 0, hits.Length - 1 do
-        local hit = hits[i]
-        if hit.collider ~= mon.collider and hit.collider ~= controller then
-            return true
-        end
-    end
-    return false
+    local dir = Vector3(dx, 0.0, dz) / dist
+    return MON.nearestHit(base, dir, dist + mon.radius + 0.02, 2, mon) ~= nil
 end
 
 -- The floor under a point, or nil over a pit. The monster's own capsule and
@@ -1902,18 +1979,11 @@ end
 -- it.
 function MON.floorAt(mon, x, z)
     local p = mon.tf.position
-    local from = Vector3(x, p.y + mon.height * 0.5 + 0.05, z)
-    local hits = Physics.RaycastAll(from, Vector3.down, mon.height * 0.5 + MON.FLOOR_REACH)
-    local bestY, bestD = nil, nil
-    for i = 0, hits.Length - 1 do
-        local hit = hits[i]
-        if hit.collider ~= controller and hit.collider.gameObject ~= mon.go then
-            if bestD == nil or hit.distance < bestD then
-                bestD, bestY = hit.distance, hit.point.y
-            end
-        end
-    end
-    return bestY
+    local origin = Vector3(x, p.y + mon.height * 0.5 + 0.05, z)
+    local hit = MON.nearestHit(origin, Vector3.down,
+        mon.height * 0.5 + MON.FLOOR_REACH, 3, mon)
+    if hit == nil then return nil end
+    return hit.point.y
 end
 
 -- One horizontal step, but only where there is floor to land on: a monster
@@ -2028,9 +2098,17 @@ function MON.think()
             local dist = math.sqrt(dx * dx + dz * dz)
 
             if not mon.awake then
-                -- P_LookForPlayers has no facing cone: a monster with a clear
-                -- line of sight notices the player from any side.
-                if dist < mon.stats.sight and MON.sees(mon) then
+                -- P_LookForPlayers as A_Look runs it: the sight ray has no
+                -- distance cap (the old stats.sight cap is why a monster
+                -- across a big hall slept until you nearly touched it), but a
+                -- player BEHIND the monster is ignored past arm's length, and
+                -- a player right next to it is noticed from any side. Sleeping
+                -- monsters split over even and odd tics, so a hall full of
+                -- sleepers casts half the rays per tic.
+                if (leveltime % 2) == (mon.off or 0)
+                   and (dist < MON.MELEE_RANGE
+                        or (dist < MON.WAKE_SIGHT and MON.facing(mon, 90)))
+                   and MON.sees(mon, MON.WAKE_SIGHT) then
                     MON.wake(mon)
                 end
             end
@@ -2815,8 +2893,43 @@ local function updateMenuInput()
             menuRef:RefreshOptions()
             SND.play("dspstop")
         end
+    elseif menuMode == "dm" and side ~= 0 and navX == 0
+       and menuRef:Selected() == 0 then
+        -- Left/right on the name row cycles the deathmatch nickname in place.
+        VR.dmCycleNick(side)
+        VR.openDmPage()
     end
     navX = side
+
+    -- Hand gestures are the menu's alternative to the stick: the LEFT palm
+    -- walks the list up, the LEFT fist walks it down, a thumbs-up is Back,
+    -- and OK confirms (that one is older). Only the left hand navigates -
+    -- the right one stays the pointer, so aiming at a row while scrolling it
+    -- stays possible. The classifier flickers between poses, so a gesture
+    -- must hold a few frames before it acts, and holding it repeats every
+    -- few frames like a held key.
+    if vr and not VR.flat and VR.hs ~= nil then
+        local hs = VR.hs
+        local l = hs.left
+        local gest = (l ~= nil and l.tracked) and l.gesture or ""
+        local back = (l ~= nil and l.tracked and l.gesture == "Like")
+            or (hs.right ~= nil and hs.right.tracked and hs.right.gesture == "Like")
+        local mg = VR.mg
+        if mg == nil then mg = { gest = "", hold = 0, cool = 0, back = 0 }; VR.mg = mg end
+        if mg.cool > 0 then mg.cool = mg.cool - 1 end
+        if gest == mg.gest then
+            mg.hold = mg.hold + 1
+        else
+            mg.gest, mg.hold = gest, 1
+        end
+        local dirG = (gest == "Five" and -1) or (gest == "Fist" and 1) or 0
+        if dirG ~= 0 and mg.hold >= 4 and mg.cool <= 0 then
+            menuRef:Move(dirG)
+            SND.play("dspstop")
+            mg.cool = 12
+        end
+        if back then mg.back = (mg.back or 0) + 1 else mg.back = 0 end
+    end
 
     local aHeld = button(BTN_A)
     -- The OK gesture is the hand's A button in menus too, once it has held
@@ -2854,6 +2967,12 @@ local function updateMenuInput()
     menuAPressed = aHeld
 
     local bHeld = button(BTN_B)
+    -- A stable thumbs-up (6 frames, so a classifier flicker does not leave
+    -- the page) is the same as the B button: one step back, once per hold.
+    if vr and not VR.flat and VR.hs ~= nil and VR.mg ~= nil
+       and (VR.mg.back or 0) >= 6 then
+        bHeld = true
+    end
     if bHeld and not menuBPressed then
         if menuMode == "dm" or menuMode == "dmjoin" or menuMode == "dmwait" then
             SND.play("dsswtchx")
@@ -3576,6 +3695,10 @@ function VR.readHands()
     r.pinch, l.pinch = 0.0, 0.0
     hs.fire, hs.use, hs.next, hs.walk, hs.run = false, false, false, 0.0, false
     if not (vr and not VR.flat and playerTf ~= nil) then return end
+    -- "off" ignores the hands everywhere - not even hand aim, so the game
+    -- never asks the platform for them and the pointer falls back to the
+    -- head or the stick, as on a build without hand tracking at all.
+    if SET.gestures == "off" then return end
     local i = EMRAPI.Input
     if i == nil then return end
     local okH, hx, hy, hz, qx, qy, qz, qw = pcall(function()
@@ -3602,6 +3725,17 @@ function VR.readHands()
     end
     readSide("right", r)
     readSide("left", l)
+
+    -- SET.gestures = "aim" keeps the hands read (the hand is still the
+    -- pointer: aim, weapon and crosshair follow it) but no gesture output is
+    -- produced in play - they were cleared at the top of the frame and the
+    -- block below never runs. The Joy-Con player aims with the hand and fires
+    -- with the pad's buttons. Menus keep the gestures even in "aim": there
+    -- they only navigate rows, and a menu is not where they could interfere.
+    if SET.gestures == "aim" and not paused
+       and not (VR.death ~= nil and VR.death.active) then
+        return
+    end
 
     local function pinching(h)
         return h.tracked and (h.gesture == "Pinch" or h.gesture == "Fist" or h.pinch > 0.6)
@@ -6184,6 +6318,30 @@ end
 VR.dm = { active = false, inRoom = false, isHost = false, myActor = -1,
           pawns = {}, frags = {}, roomName = "LDOOM_DM", poseAcc = 0.0 }
 
+-- The deathmatch names a player can pick on the MULTIPLAYER page. Fixed
+-- strings on purpose: the Photon nickname is a Latin-1 friendly field and
+-- the VR font is a capital WAD/typeface set, so all of it stays ASCII.
+VR.NICKS = { "DOOMER", "RIPPER", "CYBER", "BARON", "MANCUBUS", "IMP", "PINKY", "ARCHVILE" }
+
+function VR.dmNick()
+    local n = SET.nick or 1
+    if n < 1 or n > #VR.NICKS then n = 1 end
+    return VR.NICKS[n]
+end
+
+function VR.dmCycleNick(dir)
+    local n = (SET.nick or 1) + (dir < 0 and -1 or 1)
+    if n > #VR.NICKS then n = 1 elseif n < 1 then n = #VR.NICKS end
+    SET.nick = n
+    SET.save()
+    local mp = EMRAPI.Multiplayer
+    if mp ~= nil then pcall(function() mp:SetNickname(VR.dmNick()) end) end
+    if VR.dm ~= nil and VR.dm.inRoom then
+        VR.dmSend({ t = "nick", n = VR.dmNick() })
+    end
+    return VR.dmNick()
+end
+
 function VR.dmSend(data)
     local dm = VR.dm
     if dm == nil or not dm.inRoom then return end
@@ -6204,8 +6362,11 @@ function VR.dmReg()
     end)
     pcall(function()
         mp:OnPlayerJoined(function(actor, nick)
-            VR.dmPawn(actor)
-            if VR.dm.active then say(TEXT.cur().dmJoined) end
+            local p = VR.dmPawn(actor)
+            if nick ~= nil and tostring(nick) ~= "" then p.nick = tostring(nick) end
+            if VR.dm.active then
+                say((p.nick or TEXT.cur().dmJoined))
+            end
         end)
     end)
     pcall(function()
@@ -6231,7 +6392,7 @@ function VR.dmConnect(done)
         if done ~= nil then done(true) end
         return true
     end
-    pcall(function() mp:SetNickname("DOOMER") end)
+    pcall(function() mp:SetNickname(VR.dmNick()) end)
     local okCall = pcall(function()
         mp:Connect(function(ok, err)
             dm.msUp = ok == true
@@ -6259,7 +6420,12 @@ function VR.openDmPage()
     local t = TEXT.cur()
     menuMode = "dm"
     paused = true
-    menuRef:OpenList(t.dmTitle, { t.dmHost, t.dmJoin, t.back }, 0)
+    -- Row 0 cycles the chosen nickname (left/right in the menu changes it in
+    -- place, A opens the host/join page), so the name can be changed before
+    -- connecting - after SetNickname the platform takes it as the Photon
+    -- name for the room.
+    menuRef:OpenList(t.dmTitle,
+        { string.format(t.nick, VR.dmNick()), t.dmHost, t.dmJoin, t.back }, 0)
     SND.play("dsswtchn")
 end
 
@@ -6334,8 +6500,12 @@ function VR.dmJoinList()
 end
 
 function VR.dmPick(i)
-    if i == 0 then VR.dmHost()
-    elseif i == 1 then VR.dmJoinList()
+    if i == 0 then
+        -- Confirming the name row cycles it forward, like A on an option.
+        VR.dmCycleNick(1)
+        VR.openDmPage()
+    elseif i == 1 then VR.dmHost()
+    elseif i == 2 then VR.dmJoinList()
     else VR.dmBack() end
 end
 
@@ -6527,7 +6697,7 @@ function VR.dmSendPose()
     if playerTf == nil then return end
     local lp = playerTf.localPosition
     VR.dmSend({ t = "pose", x = lp.x, y = lp.y - ccHalfHeight, z = lp.z,
-                yaw = yaw, hp = health, w = currentWeapon })
+                yaw = yaw, hp = health, w = currentWeapon, n = VR.dmNick() })
 end
 
 function VR.dmUpdatePawns(dt)
@@ -6735,10 +6905,14 @@ function VR.dmOnEvent(actor, json)
         return
     end
     if not dm.active then return end
-    if t == "pose" then
+    if t == "nick" then
+        local p = VR.dmPawn(actor)
+        if data.n ~= nil and tostring(data.n) ~= "" then p.nick = tostring(data.n) end
+    elseif t == "pose" then
         local p = VR.dmPawn(actor)
         p.x, p.y, p.z = tonumber(data.x), tonumber(data.y), tonumber(data.z)
         p.yaw, p.w = tonumber(data.yaw), tonumber(data.w)
+        if data.n ~= nil and tostring(data.n) ~= "" then p.nick = tostring(data.n) end
         local hp = tonumber(data.hp)
         if hp ~= nil then p.hp = hp end
         if p.dead and hp ~= nil and hp > 0 then
@@ -6766,7 +6940,8 @@ function VR.dmOnEvent(actor, json)
             dm.frags[k] = (dm.frags[k] or 0) + 1
         end
         if k ~= nil and k == dm.myActor then
-            say(TEXT.cur().dmFrag)
+            say(string.format(TEXT.cur().dmScore, dm.frags[dm.myActor] or 0,
+                              v ~= nil and (dm.frags[v] or 0) or 0))
             SND.play("dsswtchn")
         elseif v ~= nil and v == dm.myActor then
             say(TEXT.cur().dmDeath)
@@ -7020,6 +7195,38 @@ local function runTic(moveIn, turnIn, running, strafing)
     end
 end
 
+-- Section profiler for the device log: a few spans of update() are timed
+-- every frame and one line lands in doom_log.txt every few seconds, so a
+-- report from the headset says WHAT was slow while the hands were moving,
+-- not just that something was. The counters live on VR.perf (no new chunk
+-- locals: the main chunk is near its 200-local cap).
+VR.perf = { acc = {}, frames = 0, clock = 0.0 }
+
+function VR.perfNow()
+    return CS.UnityEngine.Time.realtimeSinceStartup
+end
+
+function VR.perfSpan(name, t0)
+    local p = VR.perf
+    p.acc[name] = (p.acc[name] or 0.0)
+        + (CS.UnityEngine.Time.realtimeSinceStartup - t0) * 1000.0
+end
+
+function VR.perfReport(dt)
+    local p = VR.perf
+    p.frames = p.frames + 1
+    p.clock = p.clock + dt
+    if p.clock < 2.0 then return end
+    local parts = {}
+    for k, v in pairs(p.acc) do
+        parts[#parts + 1] = k .. "=" .. string.format("%.2f", v / p.frames)
+    end
+    table.sort(parts)
+    VR.trace(string.format("perf fps=%.0f %s", p.frames / p.clock,
+        table.concat(parts, " ")))
+    p.acc, p.frames, p.clock = {}, 0, 0.0
+end
+
 function update()
     if not started then return end
 
@@ -7031,15 +7238,18 @@ function update()
 
     -- The body faces where the head does, menu or not.
     if vr and not VR.flat and playerTf ~= nil then VR.face() end
+    local pt0 = VR.perfNow()
     VR.readHands()
     VR.frameNo = (VR.frameNo or 0) + 1
     VR.placeWeapon()
     if VR.hud ~= nil then VR.hud:Tick(dt) end
     if VR.dmTick ~= nil then VR.dmTick(dt) end
     if VR.fx ~= nil then VR.fx:Tick(dt) end
+    VR.perfSpan("hands", pt0)
 
     -- The gun's lower half is hidden at the bar's top edge; the plane is
     -- rebuilt every frame because the head (or the panel) has moved.
+    local pt1 = VR.perfNow()
     VR.updateClip()
 
     -- The bar and the menu run even while the game is frozen, and so does the
@@ -7070,6 +7280,7 @@ function update()
         updateMenuInput()
         VR.updateIntro(dt)
     end
+    VR.perfSpan("menu", pt1)
 
     -- RB recentres: the world is turned so that the way the head points now is
     -- the way the player faces. Start is taken by the menu.
@@ -7084,6 +7295,7 @@ function update()
         if vr and not VR.screen and playerTf ~= nil then VR.place() end
         VR.billboards()
         VR.placeCrosshair()
+        VR.perfReport(dt)
         if dbg ~= nil then
             local what = "PAUSED"
             if menuMode == "main" then what = "MAIN MENU"
@@ -7182,18 +7394,22 @@ function update()
     cyclePressed = nextHeld
 
     accum = accum + dt
+    local pt2 = VR.perfNow()
     local guard = 0
     while accum >= TIC and guard < 8 do
         accum = accum - TIC
         guard = guard + 1
         runTic(moveIn, turnIn, running, strafing)
     end
+    VR.perfSpan("tics", pt2)
 
+    local pt3 = VR.perfNow()
     if vr and not VR.screen and playerTf ~= nil then VR.place() end
     -- After the world is placed round the head, not before: the billboards are
     -- yawed in world space.
     VR.billboards()
     VR.placeCrosshair()
+    VR.perfSpan("tail", pt3)
 
     if dbg ~= nil then
         local speed = math.sqrt(momX * momX + momZ * momZ)
@@ -7240,6 +7456,7 @@ function update()
         if leveltime < messageUntil then dbg:Set("message", message)
         else dbg:Set("message", "") end
     end
+    VR.perfReport(dt)
 end
 
 
